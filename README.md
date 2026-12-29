@@ -17,7 +17,7 @@ To add it, tell your agent:
 - **Get a review.** One click has another agent check what a finished one changed.
 - **Focus.** A round timer you can pause or stretch, on its own or on one of your to-dos. Agents that finish wait until you're done; only one that needs you gets through. Any to-do can go to an agent instead.
 - **Grow gardens.** A plant grows while your agents work. Pick it and it lands in your garden, where plants snap into place, get thirsty and draw butterflies. Fill all twelve places and the next garden starts: meadow, beach, snow, undersea, candy or night.
-- **Look after a pet.** Seven of them, with clothes, treats, games and a home. It tells you when an agent finishes.
+- **Look after a pet.** Seven of them, with clothes, treats, a home, and four small games for while your agents work: Hop, Catch, Pop and Pairs. It tells you when an agent finishes.
 
 | Groups | Garden |
 | --- | --- |

@@ -52,6 +52,8 @@ export const thirsty = (p, now) => !!p && now - p.w > THIRST, dry = (g, now) => 
 const tended = (m, i, g, now) => { const next = { ...m, ...put(m, i, g) }, it = next.gardens[i]; return { gardens: next.gardens, ...(!dry(it, now) && !weeds(it, now) && { treats: Math.min(20, m.treats + 1), ...(m.plant && { plant: { ...m.plant, min: m.plant.min + 5 } }) }) }; };
 export const water = (m, i, at, now) => (thirsty(m.gardens[i].plants[at], now) ? tended(m, i, { plants: m.gardens[i].plants.map((p, j) => (j === at ? { ...p, w: now } : p)) }, now) : null);
 export const weed = (m, i, now) => { const n = weeds(m.gardens[i], now); return n ? tended(m, i, { weeded: now - (n - 1) * WEED }, now) : null; };
+/** The plant a point in the picture is on: the one whose middle is nearest, since tall ones overlap. Null for bare ground. */
+export const plantAt = (g, x, y) => g.plants.map((p, i) => { const [sx, sy, k] = SPOTS[i]; return [p ? Math.max(Math.abs(x - sx) / (48 * k), Math.abs(y - (sy - 56 * k)) / (72 * k)) : 9, i]; }).filter(([d]) => d < 1).sort((a, b) => a[0] - b[0])[0]?.[1] ?? null;
 /** Three or more of a kind side by side bring a butterfly. Gives back the middle place of each such patch. */
 export const patches = (g) => { const seen = new Set(), out = []; g.plants.forEach((p, i) => { if (!p || seen.has(i)) return; const patch = [], todo = [i]; while (todo.length) { const at = todo.pop(); if (seen.has(at) || g.plants[at]?.k !== p.k) continue; seen.add(at); patch.push(at); todo.push(...near(at)); } if (patch.length > 2) out.push(patch.sort((a, b) => a - b)[patch.length >> 1]); }); return out; };
 

@@ -4,7 +4,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { agents, closeOverlay, openOverlay, props } from "herdr";
 import { field, line, sheet, small } from "./crew.js";
 import { GEL, INK, art, button, crewOf, dial, glass, label, pill, stop, tiny } from "./kit.js";
-import { GARDENS, PLANTS, SPOTS, WEEDS, addTodo, another, any, begin, colorOf, dry, finished, focusOver, focusing, full, keep, last, level, longer, me, minute, nameOf, needed, needs, opens, patches, pause, picked, resume, ripe, stage, swap, thirsty, tick, timeLeft, water, wearing, weed, weeds } from "./pet.js";
+import { GARDENS, PLANTS, SPOTS, WEEDS, addTodo, another, any, begin, colorOf, dry, finished, focusOver, focusing, full, keep, last, level, longer, me, minute, nameOf, needed, needs, opens, patches, pause, picked, plantAt, resume, ripe, stage, swap, thirsty, tick, timeLeft, water, wearing, weed, weeds } from "./pet.js";
 import { openStart } from "./start.js";
 
 export const pic = (name) => image(`mods/aero/art/${name}.webp`), clock = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
@@ -79,19 +79,25 @@ export class Buddy {
 export class Garden {
   constructor(cx) { this.at = null; this.drops = []; for (const ms of [150, 600, 1500]) cx.timer.after(ms, (cx) => cx.notify()); const beat = (cx) => { cx.notify(); cx.timer.after(60000, beat); }; cx.timer.after(60000, beat); }
   say(cx, text) { const said = (this.line = text); cx.timer.after(3500, (cx) => { if (this.line === said) { this.line = null; cx.notify(); } }); cx.notify(); }
-  /** Water one place. True if it was thirsty. */
-  pour(cx, i, at) { const more = water(me(), i, at, Date.now()); if (!more) return false; keep(more); const drop = { at }; this.drops.push(drop); cx.timer.after(900, (cx) => { this.drops = this.drops.filter((d) => d !== drop); cx.notify(); }); if (more.treats !== undefined) this.say(cx, "All looked after. A treat for me!"); cx.notify(); return true; }
+  /** Water one place. It always pours; a thirsty plant is thankful for it. */
+  pour(cx, i, at) {
+    if (!me().gardens[i].plants[at] || this.drops.some((d) => d.at === at)) return; const more = water(me(), i, at, Date.now()), drop = { at }; this.drops.push(drop); cx.timer.after(1000, (cx) => { this.drops = this.drops.filter((d) => d !== drop); cx.notify(); });
+    if (more) keep(more); this.say(cx, !more ? "Splash! Not thirsty yet, but they love it." : more.treats !== undefined ? "All looked after. A treat for me!" : "Glug glug, thank you!");
+  }
   move(cx, e, i) {
     const h = this.held; if (!h) return; if (e.pressed_button !== "left") return void this.drop(cx, i); const dx = e.position.x - h.from.x, dy = e.position.y - h.from.y; h.moved ||= Math.abs(dx) + Math.abs(dy) > 4; h.x = h.sx + dx; h.y = h.sy + dy;
-    const near = (x, y, far) => SPOTS.map((s, n) => [Math.hypot(s[0] - x, (s[1] - y) * 1.5), n]).filter(([d]) => d < far).sort((a, b) => a[0] - b[0])[0]?.[1] ?? null;
-    if (h.can) { const at = near(h.x - 34, h.y + 62, 62); if (at !== null) this.pour(cx, i, at); } else h.to = near(h.x, h.y, 90); cx.notify();
+    const near = (x, y, far, ok = () => true) => SPOTS.map((s, n) => [Math.hypot(s[0] - x, (s[1] - y) * 1.5), n]).filter(([d, n]) => d < far && ok(n)).sort((a, b) => a[0] - b[0])[0]?.[1] ?? null;
+    if (h.can) { const at = near(h.x - 46, h.y + 64, 84, (n) => me().gardens[i].plants[n]); if (at !== null) this.pour(cx, i, at); } else h.to = near(h.x, h.y, 90); cx.notify();
   }
   drop(cx, i) {
     const h = this.held; if (!h) return; this.held = null;
-    if (h.can && !h.moved) me().gardens[i].plants.forEach((p, at) => { if (thirsty(p, Date.now())) cx.timer.after(at * 70, (cx) => this.pour(cx, i, at)); });
+    if (h.can && !h.moved) { const all = me().gardens[i].plants.flatMap((p, at) => (p ? [at] : [])); if (!all.length) this.say(cx, "Nothing to water yet. Pick the plant beside me first!"); all.forEach((at, n) => cx.timer.after(n * 80, (cx) => this.pour(cx, i, at))); }
     if (!h.can && h.moved && h.to !== null && h.to !== h.at) keep(swap(me(), i, h.at, h.to)); if (!h.can && !h.moved) this.pour(cx, i, h.at); cx.notify();
   }
   grab(e, cx, more) { stop(e, cx); this.held = { from: e.position, x: more.sx, y: more.sy, ...more }; cx.notify(); }
+
+  /** The plant under the pointer lights up, and says its name. */
+  look(cx, e, i) { if (this.held || !e.local_position) return; const { x, y } = e.local_position, on = plantAt(me().gardens[i], x, y); if (on !== this.on) { this.on = on; cx.notify(); } }
 
   draw() {
     const m = me(), W = 760, H = 520, now = Date.now(), n = m.gardens.length, i = Math.min(this.at ?? n - 1, n - 1), g = m.gardens[i], h = this.held, moving = h && !h.can && h.moved, plants = moving && h.to !== null ? swap(m, i, h.at, h.to).gardens[i].plants : g.plants, count = g.plants.filter(Boolean).length, thirst = dry(g, now), wild = weeds(g, now), done = full(g) && i === n - 1, kinds = Object.keys(PLANTS), got = kinds.filter((k) => m.found[k]).length;
@@ -100,11 +106,13 @@ export class Garden {
     const plant = (p, s, lift = 0) => { const [x, y, k] = SPOTS[s], tall = 152 * k, dry = thirsty(p, now); return div().id(`p-${s}`).absolute().left(x - tall * 0.42).top(y - tall * 0.9 - lift).w(tall * 0.84).h(tall).child(pic("shade").absolute().left(tall * 0.12).top(tall * 0.82).w(tall * 0.6).h(tall * 0.16)).child(bed(p.k, tall).absolute().left(0).top(0)).when(dry && !this.drops.some((d) => d.at === s), (el) => el.child(div().id(`dry-${s}`).absolute().left(tall * 0.42 - 13).size(26).rounded(13).bg("#ffffff").shadow_sm().flex().items_center().justify_center().loop("top", { from: tall * 0.3, to: tall * 0.3 - 5, period: 900 }).child(pic("drop").size(20)))); };
     const order = SPOTS.map((_s, s) => s).filter((s) => plants[s] && !(moving && s === (h.to ?? h.at)));
     return div().id("garden-box").relative().w(W).h(H).rounded(22).overflow_hidden().child(pic(`garden-${g.place}`).id(`ground-${g.place}`).absolute().left(0).top(0).w(W).h(H).rounded(22)).child(div().absolute().left(0).top(0).w(W).h(H).rounded(22).border(3).border_color("#ffffff"))
+      .when(this.on != null && !this.book, (el) => el.cursor_pointer()).on_mouse_move((e, cx) => this.look(cx, e, i)).on_mouse_down("left", (e, cx) => { const { x, y } = e.local_position ?? {}, at = x === undefined ? this.on : plantAt(g, x, y); stop(e, cx); if (at != null && !this.book) this.grab(e, cx, { at, to: at, sx: SPOTS[at][0], sy: SPOTS[at][1] }); })
       .on_window_mouse_move((e, cx) => this.move(cx, e, i)).on_window_mouse_up("left", (_e, cx) => this.drop(cx, i))
       .when(!!moving, (el) => el.children(SPOTS.map(([x, y, k], s) => div().absolute().left(x - 40 * k).top(y - 15 * k).w(80 * k).h(30 * k).rounded(15 * k).border(s === h.to ? 3 : 2).border_color(s === h.to ? "#ffffff" : "#ffffff80").bg(s === h.to ? "#8fe04ab0" : "#ffffff1f"))))
       .children(Array.from({ length: wild }, (_, w) => div().id(`weed-${w}`).absolute().left(WEEDS[w][0] - 33).top(WEEDS[w][1] - 58).size(66).cursor_pointer().tooltip("Pull it out").hover((s) => s.opacity(0.7)).on_mouse_down("left", stop).on_click((_e, cx) => { const more = weed(me(), i, Date.now()); if (more) { keep(more); if (more.treats !== undefined) this.say(cx, "All looked after. A treat for me!"); } cx.notify(); }).child(pic("weed").size(66))))
-      .children(order.map((s) => plant(plants[s], s).cursor_pointer().when(!moving, (el) => el.hover((x) => x.opacity(0.88))).tooltip(`${PLANTS[plants[s].k][2]}${thirsty(plants[s], now) ? ", thirsty" : ""}`).on_mouse_down("left", (e, cx) => this.grab(e, cx, { at: s, to: s, sx: SPOTS[s][0], sy: SPOTS[s][1] }))))
+      .children(order.map((s) => plant(plants[s], s, s === this.on && !h ? 5 : 0)))
       .children(this.drops.map((d) => { const [x, y] = SPOTS[d.at]; return div().id(`rain-${d.at}`).absolute().left(x - 30).w(60).h(24).loop("top", { from: y - 130, to: y - 40, period: 420 }).children([0, 1, 2].map((c) => pic("drop").absolute().left(c * 21).top(c % 2 ? 8 : 0).size(16))); }))
+      .when(!h && !this.book && this.on != null && !!plants[this.on], (el) => { const [x, y] = SPOTS[this.on]; return el.child(h_flex().absolute().left(x - 80).top(y + 12).w(160).justify_center().child(div().px(10).py(3).rounded(11).bg("#ffffff").shadow_md().text_size(12.5).font_weight(700).text_color(INK).child(`${PLANTS[plants[this.on].k][2]}${thirsty(plants[this.on], now) ? ", thirsty" : ""}`))); })
       .children(patches({ plants }).map((s, b) => div().id(`fly-${s}`).absolute().top(SPOTS[s][1] - 142 * SPOTS[s][2]).size(46).loop("left", { from: SPOTS[s][0] - 50, to: SPOTS[s][0] + 10, period: 2600 }).child(div().id(`flap-${s}`).absolute().left(0).size(46).loop("top", { from: 0, to: 14, period: 700 }).child(pic(`fly${(b % 3) + 1}`).size(46)))))
       .when(!!moving, (el) => { const p = g.plants[h.at]; return el.child(h.to !== null ? plant(p, h.to, 10) : bed(p.k, 152).absolute().left(h.x - 64).top(h.y - 147)); })
       .when(!!m.pet && !m.away, (el) => el.child(lively(div().absolute().left(662).w(88).h(110), "g-pet", m, this.line || moving ? 1 : 0, 398).child(drawn(m, this.line || moving ? 1 : 0, 110))))
@@ -115,7 +123,7 @@ export class Garden {
       .child(done && !thirst && !wild && !this.line ? this.next(m, now) : h_flex().absolute().left(16).bottom(14).w(630).h(66).pl(8).pr(18).gap(12).rounded(20).bg("#ffffff").shadow_md().items_center()
         .child(div().id("can").size(54).flex_none().rounded(16).bg(thirst ? "#c9ecff" : "#eaf5fb").border(2).border_color(thirst ? "#1f7fd4" : "#c3dff0").flex().items_center().justify_center().cursor_pointer().tooltip("Drag it over your plants, or click to water all").hover((s) => s.bg("#9fd6f8").border_color("#1f7fd4")).on_mouse_down("left", (e, cx) => this.grab(e, cx, { can: true, sx: 51, sy: 473 })).child(h?.can && h.moved ? div() : pic("can").size(44)))
         .child(div().flex_1().min_w(0).text_size(14).font_weight(700).text_color(INK).child(say)))
-      .when(!!h?.can && h.moved, (el) => el.child(pic("can").absolute().left(h.x - 38).top(h.y - 38).size(76)))
+      .when(!!h?.can && h.moved, (el) => el.child(pic("pour").absolute().left(h.x - 44).top(h.y - 44).size(88)))
       .when(!!this.book, (el) => el.child(this.all(m, kinds)));
   }
   /** Every place is planted: where does the next one grow? */

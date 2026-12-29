@@ -105,7 +105,7 @@ export default class Aero extends View {
         .when(s === "blocked", (el) => el.child(art("ask").absolute().left(33).top(0).size(24))))
       .child(glass(h_flex().w(112).h(22).mt(3).px(8).gap(4).rounded(11).items_center().justify_center().shadow_sm(), [112, 22, 11], s === "blocked" ? GEL.sun : this.target() === at && !held ? GEL.leaf : GEL.ice).text_size(11).font_weight(700).text_color(INK).child(art(`dot-${s}`).size(11).flex_none().relative()).child(div().relative().min_w(0).truncate().child(name(a))))
       .when(this.over === at && !this.drag?.on, (el) => el.child(sure ? div().absolute().left(2).top(2).child(pill("sure", "Close it?", (e, cx) => { stop(e, cx); this.sure = null; end(a); }, GEL.rose, 74, 22)) : div().absolute().left(12).top(4).child(button("bye", "close", "Close this agent", (e, cx) => { stop(e, cx); this.sure = at; cx.notify(); }, 20))));
-    if (this.drag?.on) return whole;
+    if (this.drag?.on || this.over !== at) return whole; // the card goes as soon as you leave, or it would stay open under the pointer and cover a window
     return HoverCard.new(`peek-${at}`).open_delay(450).close_delay(80).anchor("bottom_left").trigger(whole).content(v_flex().w(320).p(11).gap(7).rounded(13).bg("#f4fbff").border(2).border_color("#ffffff").shadow_lg().text_size(12).text_color(INK)
       .child(h_flex().justify_between().gap(10).child(div().min_w(0).truncate().font_weight(700).child(name(a))).child(div().flex_none().text_size(11).text_color("#4b7490").child(`${SAY[s]}${a.since ? ` for ${ago(a.since).replace("just now", "a moment")}` : ""}`)))
       .child(v_flex().p(8).rounded(8).bg("#052338").text_color("#d5ecfa").font_family("Menlo").text_size(10.5).children((this.peeks[at] ?? ["..."]).map((l) => div().truncate().child(l)))));
