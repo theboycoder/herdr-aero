@@ -1,108 +1,107 @@
-// The buddy: a small glossy pet that lives in a toy. It hatches from an egg, tells you when an agent finishes or needs you, naps when
-// nothing is running, eats the treats your agents earn, plays, and unlocks hats as it grows. It gets peckish, never sick.
-import { div } from "gpui-kit";
-import { Input, InputState, h_flex, v_flex } from "gpui-base";
-import { agents, closeOverlay, openOverlay, props, setShared, shared } from "herdr";
-import { GEL, INK, art, button, glass, label, stop } from "./kit.js";
+// The pet on the grass with its plant beside it, the garden, and the card with the focus timer and your to-dos.
+import { div, image } from "gpui-kit";
+import { h_flex, v_flex } from "gpui-base";
+import { agents, closeOverlay, exec, hc, openOverlay, props } from "herdr";
+import { asks, field, line, sheet, small } from "./crew.js";
+import { GEL, INK, art, button, crewOf, glass, label, pill, stop, tiny } from "./kit.js";
+import { PLANTS, addTodo, any, colorOf, finished, focusOver, keep, level, me, minute, nameOf, needed, needs, opens, picked, ripe, stage, tick, wearing } from "./pet.js";
+import { openStart } from "./start.js";
 
-export const PETS = { duck: ["Puddle", "quack!"], fish: ["Bubbles", "blub blub"], frog: ["Lily", "ribbit!"], ladybug: ["Dot", "bzz!"], smiley: ["Sunny", "wheee!"], wizard: ["Wizzle", "abracadabra!"], cat: ["Mittens", "meow!"] }, NAMES = Object.keys(PETS);
-export const HATS = { bow: 2, party: 3, cap: 5, crown: 8 }; // the level each one unlocks at
-const HEAD = { duck: [0.47, 0.17, 0.46], fish: [0.47, 0.23, 0.4], frog: [0.5, 0.22, 0.42], ladybug: [0.5, 0.29, 0.46], smiley: [0.5, 0.17, 0.52], cat: [0.56, 0.24, 0.46] }, BASE = { bow: 0.6, party: 0.84, cap: 0.76, crown: 0.76 }; // top of the head and hat size, as shares of the picture
-const TICKLED = ["hehe", "again!", "that tickles", "best human"], FINISHED = ["is done!", "finished, go look", "is all done"], HOUR = 3600000;
-export const PET_ART = ["egg", "heart", "bubble", "treat", "toy", ...Object.keys(HATS), ...NAMES.flatMap((n) => [n, `${n}-happy`, `${n}-asleep`])];
-export const level = (xp) => Math.floor((Math.sqrt(8 * xp + 1) + 1) / 2), any = (list) => list[Date.now() % list.length];
+export const pic = (name) => image(`mods/aero/art/${name}.webp`), clock = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+const FINISHED = ["is done!", "finished, go look", "is all done"], today = () => new Date().toDateString(); const win = (key, role, width, height) => openOverlay({ mod: "aero", kind: "window", frame: "none", key, keep: true, width, height, props: { role } });
+export const openToy = () => win("aero-egg", "toy", 474, 550), openGarden = () => win("aero-garden", "garden", 640, 420), openDesk = () => openOverlay({ mod: "aero", kind: "popup", frame: "none", width: 440, height: 480, props: { role: "desk" } });
 
-/** Everything about the buddy, shared by the grass and the toy, and kept between starts. */
-export const me = () => ({ xp: 0, treats: 3, food: 3, fun: 3, at: Date.now(), names: {}, ...shared("aero-buddy") });
-export const keep = (more) => setShared("aero-buddy", { ...me(), ...more });
-export const nameOf = (m) => m.names[m.pet] ?? PETS[m.pet]?.[0] ?? "egg";
-/** Food and fun out of 5: one food goes every 3 hours, one fun every 4. */
-export const needs = (m, now = Date.now()) => { const h = Math.max(0, now - m.at) / HOUR, left = (v, every) => Math.max(0, Math.min(5, v - h / every)); return { food: left(m.food, 3), fun: left(m.fun, 4) }; };
-export const feed = (m, now) => { const n = needs(m, now); return m.treats < 1 ? "no treats left, my agents bring them" : n.food > 4.4 ? "so full" : { ...m, food: Math.min(5, n.food + 1.5), fun: n.fun, at: now, treats: m.treats - 1, xp: m.xp + 1 }; };
-export const played = (m, popped, now) => { const n = needs(m, now); return { ...m, food: n.food, fun: Math.min(5, n.fun + popped / 3), at: now }; };
-export const wardrobe = (m) => [null, ...Object.keys(HATS).filter((h) => level(m.xp) >= HATS[h])];
-export const opens = (l) => Object.keys(HATS).find((h) => HATS[h] === l);
+/** A pet h px tall with its clothes on. 0 awake, 1 happy, 2 asleep. The other faces wait behind it, so changing never blinks. */
+export const drawn = (m, face, h) => { const w = h * 0.8, at = (n) => pic(n).absolute().left(0).top(0).w(w).h(h), own = `pets/${m.pet}-${colorOf(m)}-`; return div().relative().w(w).h(h).children([0, 1, 2].filter((f) => f !== face).map((f) => pic(own + f).absolute().left(w / 2).top(h / 2).size(1).opacity(0.01))).child(at(own + face)).children(wearing(m).map((it) => at(`wear/${m.pet}-${it}`))); };
+/** Breathing, hopping or asleep. */
+export const lively = (el, id, m, face, y) => el.id(`${id}-${m.pet}-${face}`).loop("top", face === 1 ? { from: y, to: y - 8, period: 420 } : face === 0 ? { from: y, to: y - 2, period: 1700 } : { from: y, to: y + 2, period: 3400 });
 
-const face = (m, happy, awake) => (!m.pet ? "egg" : happy ? `${m.pet}-happy` : awake ? m.pet : `${m.pet}-asleep`);
-const hat = (m, size) => { const at = HEAD[m.pet]; if (!m.hat || !at) return div(); const w = at[2] * size * 1.25; return art(m.hat).absolute().left(at[0] * size - w / 2).top(at[1] * size - BASE[m.hat] * w).size(w); };
-const move = (el, id, m, happy, awake, y) => (m.pet ? el.id(`${id}-${m.pet}-${happy}-${awake}`).loop("top", happy ? { from: y, to: y - 7, period: 420 } : awake ? { from: y, to: y - (m.pet === "fish" ? 6 : 2), period: m.pet === "fish" ? 2600 : 1700 } : { from: y, to: y + 2, period: 3400 }) : el.id(`${id}-egg`).top(y));
-export const openToy = () => openOverlay({ mod: "aero", kind: "window", frame: "none", key: "aero-toy", keep: true, width: 340, height: 370, props: { role: "toy" } });
+/** Says it out loud, if you turned that on. */
+export const speak = (text, always = false) => { if (always || me().loud) exec("say", [text]).catch(() => null); };
 
-/** On the grass. */
 export class Buddy {
-  say(cx, text, { happy = false, go = null, ms = 6000 } = {}) { const line = (this.line = { text, happy, go }); cx.timer.after(ms, (cx) => { if (this.line === line) { this.line = null; cx.notify(); } }); }
+  constructor(cx) { this.missed = 0; const each = (cx) => { const m = me(), more = m.pet && minute(m, agents().some((a) => a.status === "working"), Date.now()); if (more) keep(more); cx.notify(); cx.timer.after(60000, each); }; cx.timer.after(3000, each); }
+  say(cx, text, { happy = false, go = null, ms = 6000 } = {}) { const said = (this.line = { text, happy, go }); cx.timer.after(ms, (cx) => { if (this.line === said) { this.line = null; cx.notify(); } }); }
 
-  /** What changed since the last look at your agents. */
+  /** What changed since the last look at your agents. While you focus it only speaks up if one needs you, and tells you the rest after. */
   notice(cx, list, name) {
-    const was = this.was; this.was = new Map(list.map((a) => [a.address, a.status])); if (!was) return; let m = me(), fresh = m;
+    const was = this.was; this.was = new Map(list.map((a) => [a.address, a.status])); if (!was) return; let m = me(), more = null;
     for (const a of list) {
       const before = was.get(a.address);
-      if (a.status === "blocked" && before && before !== "blocked") this.say(cx, `${name(a)} needs you`, { go: a, ms: 12000 });
+      if (a.status === "blocked" && before && before !== "blocked") { this.say(cx, `${name(a)} needs you`, { go: a, ms: 12000 }); if (m.loud) hc(["read", a.address]).then((r) => speak(`${name(a)} needs you. ${asks(r.stdout ?? "")?.question ?? ""}`), () => null); }
       else if (before === "working" && (a.status === "done" || a.status === "idle")) {
-        const old = level(m.xp); if (m.pet) m = { ...m, xp: m.xp + 1, treats: Math.min(20, m.treats + 1) }; const now = level(m.xp); // an egg passes on the news but learns nothing
-        this.say(cx, now === old ? `${name(a)} ${any(FINISHED)}` : opens(now) ? `level ${now}! I got a new hat` : `level ${now}!`, { happy: true, go: a, ms: 8000 });
+        const old = level(m.xp); if (m.pet) { more = finished(m, today()); m = { ...m, ...more }; } const now = level(m.xp), got = now > old ? opens(now) : []; // an egg passes on the news but learns nothing
+        if (m.focus) { this.missed++; continue; }
+        const crew = crewOf(a.address), over = crew && list.filter((x) => crewOf(x.address) === crew).length > 1 && !list.some((x) => crewOf(x.address) === crew && (x.status === "working" || x.status === "blocked"));
+        this.say(cx, now === old ? (over ? `${crew} is all done!` : `${name(a)} ${any(FINISHED)}`) : got.length ? `level ${now}! I unlocked ${got[0]}` : `level ${now}!`, { happy: true, go: a, ms: 8000 }); speak(this.line.text);
       }
     }
-    if (m !== fresh) cx.timer.after(0, () => keep({ xp: m.xp, treats: m.treats }));
+    if (more) cx.timer.after(0, () => keep(more));
   }
 
-  draw(open) {
-    const m = me(), line = this.line, awake = !!line || agents().some((a) => a.status !== "idle"), hungry = m.pet && needs(m).food < 1;
-    if (m.away) return v_flex().id("buddy-away").flex_none().w(118).h_full().justify_end().items_center().cursor_pointer().tooltip("Call it back").on_click(() => { keep({ away: false }); openToy(); }).child(art("toy").w(61).h(66)).child(label(`${nameOf(m)} is inside`, GEL.ice));
-    return v_flex().id("buddy").relative().flex_none().w(118).h_full().justify_end().items_center().cursor_pointer().on_click(openToy).on_hover((on, cx) => { this.over = on; cx.notify(); })
-      .child(div().relative().w(118).h(84)
-        .when(m.pet !== "fish", (el) => el.child(div().absolute().left(30).top(77).w(58).h(8).rounded(4).bg("#0a3d0a4d")))
-        .child(move(div().absolute().left(17).size(84), "pet", m, !!line?.happy, awake, 1).child(art(face(m, line?.happy, awake)).absolute().left(0).top(0).size(84)).child(hat(m, 84)))
-        .when(!!m.pet && !!line?.happy, (el) => el.child(art("heart").id("heart").absolute().left(84).size(22).loop("top", { from: 14, to: -2, period: 900 })))
-        .when(hungry && !line, (el) => el.child(div().absolute().left(86).top(4).size(26).rounded(13).bg("#fffffff0").flex().items_center().justify_center().child(art("treat").size(20))))
-        .when(!!this.over && !!m.pet, (el) => el.child(div().absolute().left(8).top(4).child(button("buddy-in", "close", "Send it inside", (e, cx) => { stop(e, cx); keep({ away: true }); }, 20)))))
-      .child(label(m.pet ? `${nameOf(m)}, level ${level(m.xp)}` : "tap to hatch", GEL.leaf).text_color("#ffffff"))
-      .when(!!line, (el) => el.child(h_flex().id("says").absolute().right(120).top(26).max_w(230).px(13).py(8).rounded(16).bg("#fffffff5").shadow_md().text_size(12).font_weight(700).text_color(INK)
-          .when(!!line.go, (x) => x.on_click((e, cx) => { stop(e, cx); this.line = null; open(line.go); cx.notify(); })).child(line.text))
-        .child(div().absolute().right(108).top(50).size(10).rounded(5).bg("#fffffff5")).child(div().absolute().right(99).top(59).size(6).rounded(3).bg("#fffffff5")));
+  /** Ends the focus timer on the second, and pays for it. */
+  watch(cx, f) { if (!f || this.until === f.until) return; this.until = f.until; cx.timer.after(Math.max(0, f.until - Date.now()), (cx) => { const m = me(), n = this.missed; if (m.focus?.until !== f.until) return; this.missed = 0; keep(focusOver(m)); this.say(cx, n ? `${f.min} minutes! ${n} ${n > 1 ? "agents" : "agent"} finished meanwhile` : `${f.min} minutes done, take a break`, { happy: true, ms: 20000 }); speak(this.line.text); }); }
+
+  plant(m) {
+    const p = m.plant; if (!p) return div().w(84); const ready = ripe(p), size = ready ? 88 : 44 + 34 * (p.min / needed(p));
+    return v_flex().id("plant").flex_none().w(84).h_full().justify_end().items_center().cursor_pointer().tooltip(ready ? `Pick it: ${PLANTS[p.kind][2]}` : "It grows while your agents work, and faster while you focus").on_click((_e, cx) => { if (!ready) return openGarden(); this.say(cx, `a ${PLANTS[p.kind][2].toLowerCase()} for our garden!`, { happy: true, ms: 4000 }); keep(picked(me(), Date.now(), Math.random())); })
+      .child(pic(stage(p)).size(size).when(ready, (el) => el.id("ripe").mb(-2))).child(glass(h_flex().w(80).h(22).mt(3).rounded(11).items_center().justify_center().shadow_sm(), [80, 22, 11], ready ? GEL.sun : GEL.ice).text_size(11).font_weight(700).text_color(INK).child(div().relative().child(ready ? "Pick me!" : `${Math.floor(p.min)} of ${needed(p)} min`)));
   }
+
+  draw(cx, open, talk) {
+    const m = me(), said = this.line; this.watch(cx, m.focus); const key = `${m.pet} ${colorOf(m)} ${wearing(m)} ${m.plant && stage(m.plant)}`; if (this.key !== key) { this.key = key; for (const ms of [120, 500, 1500]) cx.timer.after(ms, (cx) => cx.notify()); }
+    const side = (id, name, tip, act, n) => div().id(id).relative().size(34).cursor_pointer().tooltip(tip).accessibility_label(tip).hover((s) => s.opacity(0.8)).on_mouse_down("left", stop).on_click((e, cx) => { stop(e, cx); act(); }).child(glass(div().absolute().left(0).top(0).size(34).rounded(17).shadow_md(), [34, 34, 17], GEL.ice)).child(pic(name).absolute().left(5).top(5).size(24))
+      .when(!!n, (el) => el.child(div().absolute().left(21).top(-4).min_w(17).h(17).px(4).rounded(9).bg("#f0384a").text_color("#ffffff").text_size(10).font_weight(700).flex().items_center().justify_center().child(String(n))));
+    if (!m.pet) return v_flex().id("egg").flex_none().w(118).h_full().justify_end().items_center().cursor_pointer().on_click(openToy).child(div().relative().size(84).child(art("egg").id("egg-pic").absolute().left(0).size(84).loop("top", { from: 2, to: -2, period: 900 }))).child(label("tap to hatch", GEL.leaf).text_color("#ffffff")).when(!!said, (el) => el.child(this.bubble(said, open, 110)));
+    const awake = !!said || !!m.focus || agents().some((a) => a.status !== "idle"), hungry = needs(m).food < 1, face = said?.happy ? 1 : awake ? 0 : 2, tools = v_flex().flex_none().h_full().justify_end().gap(6).pb(2).child(side("talk", "mic", "Talk to your pet (cmd-j)", talk)).child(side("desk", "clock", "Focus timer and to-dos", openDesk, m.todos.filter((t) => !t.done).length)).child(side("garden", "daisy", "Your garden", openGarden));
+    if (m.away) return h_flex().flex_none().h_full().gap(4).items_end().child(this.plant(m)).child(v_flex().id("away").w(112).h_full().justify_end().items_center().cursor_pointer().tooltip("Call it back").on_click(() => { keep({ away: false }); openToy(); }).child(pic(`egg-${m.shell}`).w(70).h(81)).child(label(`${nameOf(m)} is inside`, GEL.ice))).child(tools);
+    return h_flex().flex_none().h_full().gap(4).items_end().child(this.plant(m))
+      .child(v_flex().id("buddy").relative().w(112).h_full().justify_end().items_center().cursor_pointer().on_click(openToy).on_hover((on, cx) => { this.over = on; cx.notify(); })
+        .child(div().relative().w(112).h(112).child(div().absolute().left(24).top(101).w(64).h(8).rounded(4).bg("#0a3d0a4d")).child(lively(div().absolute().left(11).w(90).h(112), "pet", m, face, 1).child(drawn(m, face, 112)))
+          .when(!!said?.happy, (el) => el.child(art("heart").id("heart").absolute().left(86).size(22).loop("top", { from: 24, to: 8, period: 900 })))
+          .when(hungry && !said, (el) => el.child(div().absolute().left(82).top(12).size(28).rounded(14).bg("#fffffff0").flex().items_center().justify_center().child(pic(`eat-${m.pet}`).size(21))))
+          .when(!!this.over, (el) => el.child(div().absolute().left(4).top(20).child(button("buddy-in", "close", "Send it inside", (e, cx) => { stop(e, cx); keep({ away: true }); }, 20)))))
+        .child(m.focus ? label(`focus, ${Math.ceil((m.focus.until - Date.now()) / 60000)} min left`, GEL.sun) : label(`${nameOf(m)}, level ${level(m.xp)}`, GEL.leaf).text_color("#ffffff"))
+        .when(!!said, (el) => el.child(this.bubble(said, open, 100))))
+      .child(tools);
+  }
+
+  bubble(said, open, right) { return div().absolute().right(right).top(26).child(h_flex().id("says").max_w(230).px(13).py(8).rounded(16).bg("#ffffff").shadow_lg().text_size(12).font_weight(700).text_color(INK).when(!!said.go, (x) => x.on_click((e, cx) => { stop(e, cx); this.line = null; open(said.go); cx.notify(); })).child(said.text)).child(div().absolute().right(-9).top(25).size(9).rounded(5).bg("#ffffff")); }
 }
 
-const W = 232, H = 195, SIZE = 118; // the toy's screen, and the pet on it
-/** The toy it lives in: feed it, play with it, dress it, name it, or meet the others. */
-export class Toy {
-  constructor(cx) { this.cracks = 0; const tick = (cx) => { cx.notify(); cx.timer.after(20000, tick); }; cx.timer.after(20000, tick); }
-  say(cx, text, happy = true, ms = 2200) { const line = (this.line = { text, happy }); cx.timer.after(ms, (cx) => { if (this.line === line) { this.line = null; cx.notify(); } }); cx.notify(); }
-
-  tap(cx) {
-    const m = me(); if (m.pet) { this.love = (this.love ?? 0) + 1; return this.say(cx, any([PETS[m.pet][1], ...TICKLED]), true, 1800); }
-    if (++this.cracks < 3) return this.say(cx, ["tap tap", "it moved!"][this.cracks - 1], false, 1500);
-    const pet = any(NAMES); keep({ pet, at: Date.now() }); this.say(cx, `hi! I'm ${PETS[pet][0]}`, true, 4000);
-  }
-  feed(cx) { const now = Date.now(), next = feed(me(), now); if (this.eating) return; if (typeof next === "string") return this.say(cx, next, false, 2600); this.eating = true; cx.notify(); cx.timer.after(800, (cx) => { this.eating = false; keep(next); this.say(cx, "yum!"); }); }
-  dress(cx) { const m = me(), all = wardrobe(m); if (m.pet === "wizard") return this.say(cx, "I have the best hat already"); if (all.length < 2) return this.say(cx, "first hat at level 2", false); const hat = all[(all.indexOf(m.hat ?? null) + 1) % all.length]; keep({ hat }); this.say(cx, hat ? "how do I look?" : "au naturel"); }
-  swap(cx, by) { const m = me(); if (!m.pet) return; const pet = NAMES[(NAMES.indexOf(m.pet) + by + NAMES.length) % NAMES.length]; keep({ pet }); this.say(cx, PETS[pet][1], true, 1200); }
-  rename(cx) { if (!me().pet) return; const s = (this.naming = InputState.new({ value: nameOf(me()) })); s.on("submit", (_e, cx) => { const n = s.value().replace(/\s+/g, " ").trim().slice(0, 14); if (n) { const m = me(); keep({ names: { ...m.names, [m.pet]: n } }); } this.naming = null; cx.notify(); }); cx.timer.after(60, () => s.focus()); cx.notify(); }
-
-  /** Ten bubbles float up; pop as many as you can. */
-  play(cx) {
-    if (this.game || !me().pet) return; const from = Date.now(); this.game = Array.from({ length: 10 }, (_, i) => ({ i, x: 8 + ((i * 67 + from) % (W - 56)), at: from + i * 620, popped: false }));
-    const step = (cx) => { const now = Date.now(); if (now < from + 9600 && this.game.some((b) => !b.popped)) { cx.notify(); return cx.timer.after(33, step); } const n = this.game.filter((b) => b.popped).length; this.game = null; keep(played(me(), n, now)); this.say(cx, n > 9 ? "all ten, wow!" : n ? `${n} of 10!` : "you missed them all", n > 0, 3000); }; step(cx);
-  }
-
+/** The garden: every plant you picked. Drag them where you like. */
+export class Garden {
+  constructor(cx) { for (const ms of [150, 600]) cx.timer.after(ms, (cx) => cx.notify()); }
   draw() {
-    const m = me(), n = needs(m), line = this.line, awake = !!line || !!this.game || !!this.eating || agents().some((a) => a.status !== "idle"), now = Date.now(), y = m.pet === "fish" ? 58 : 66;
-    const meter = (pic, v, side) => h_flex().absolute().top(9)[side](11).gap(3).items_center().px(7).py(4).rounded(11).bg("#ffffffc7").child(art(pic).size(14)).children([0, 1, 2, 3, 4].map((i) => div().size(7).rounded(3.5).bg(v > i + 0.25 ? (side === "left" ? "#f0384a" : "#f0509a") : "#0c345426")));
-    const knob = (id, pic, tip, act, left, top, count, gel = ["#ffffff", "#bfeaff"]) => glass(div().id(id).absolute().size(46).rounded(23).cursor_pointer().tooltip(tip).accessibility_label(tip).shadow_md().hover((s) => s.opacity(0.85)).on_mouse_down("left", stop).on_click((_e, cx) => act(cx)), [46, 46, 23], gel).absolute().left(left).top(top).child(art(pic).absolute().left(8).top(8).size(30))
-      .when(count != null, (el) => el.child(div().absolute().left(30).top(-3).min_w(18).h(18).px(4).rounded(9).bg("#f0384a").text_color("#ffffff").text_size(10.5).font_weight(700).flex().items_center().justify_center().child(String(count))));
-    const turn = (id, text, by, side) => div().id(id).absolute().top(92)[side](6).size(24).rounded(12).bg("#ffffffb0").text_color(INK).text_size(15).font_weight(700).flex().items_center().justify_center().cursor_pointer().tooltip("Another buddy").hover((s) => s.bg("#ffffff")).on_mouse_down("left", stop).on_click((_e, cx) => this.swap(cx, by)).child(text);
-    return div().id("toy").relative().w(340).h(370).child(art("toy").absolute().left(0).top(0).w(340).h(370))
-      .child(div().absolute().left(54).top(60).w(W).h(H).rounded(22).overflow_hidden()
-        .when(!!m.pet, (el) => el.child(meter("treat", n.food, "left")).child(meter("heart", n.fun, "right")).when(!this.game, (x) => x.child(turn("before", "‹", -1, "left")).child(turn("after", "›", 1, "right"))))
-        .child(div().absolute().left(W / 2 - 40).top(y + SIZE - 12).w(80).h(9).rounded(5).bg("#0a3d0a40"))
-        .child(move(div().absolute().left((W - SIZE) / 2).size(SIZE), "toy-pet", m, !!line?.happy, awake, y).cursor_pointer().on_mouse_down("left", stop).on_click((_e, cx) => this.tap(cx)).child(art(face(m, line?.happy, awake)).absolute().left(0).top(0).size(SIZE)).child(hat(m, SIZE)))
-        .when(!!this.eating, (el) => el.child(art("treat").id("bite").absolute().left(W / 2 + 14).size(38).loop("top", { from: 116, to: 122, period: 180 })))
-        .when(!!m.pet && !!line?.happy, (el) => el.child(art("heart").id(`love-${this.love ?? 0}`).absolute().left(160).size(24).loop("top", { from: 74, to: 52, period: 900 })))
-        .when(!!this.game, (el) => el.children(this.game.filter((b) => !b.popped && now > b.at).map((b) => art("bubble").id(`b-${b.i}`).absolute().left(b.x).top(H - ((now - b.at) / 3600) * (H + 44)).size(44).cursor_pointer().on_mouse_down("left", (e, cx) => { stop(e, cx); b.popped = true; cx.notify(); }))))
-        .when(!!line, (el) => el.child(h_flex().absolute().left(0).right(0).top(36).justify_center().child(div().max_w(200).px(11).py(5).rounded(13).bg("#fffffff5").shadow_sm().text_size(11.5).font_weight(700).text_color(INK).child(line.text)))))
-      .child(h_flex().absolute().left(70).top(266).w(200).h(24).justify_center().items_center()
-        .child(this.naming ? Input.new(this.naming).id("name-it").w(150).h(24).px(8).rounded(12).bg("#ffffff").text_size(13).text_color(INK) : div().id("name").text_size(14).font_weight(700).text_color(INK).when(!!m.pet, (el) => el.cursor_pointer().tooltip("Rename").on_mouse_down("left", stop).on_click((_e, cx) => this.rename(cx))).child(m.pet ? `${nameOf(m)}, level ${level(m.xp)}` : "tap the egg")))
-      .when(!!m.pet, (el) => el.child(knob("feed", "treat", "Feed: agents bring a treat when they finish", (cx) => this.feed(cx), 88, 294, m.treats)).child(knob("play", "bubble", "Play: pop the bubbles", (cx) => this.play(cx), 147, 304, null, GEL.sky)).child(knob("dress", "party", "Hats", (cx) => this.dress(cx), 206, 294)))
-      .child(div().absolute().left(262).top(30).child(button("toy-x", "close", "Close", () => closeOverlay(props().overlay), 24)));
+    const m = me(), W = 640, H = 420, band = [176, 112], at = (g) => [g.x * (W - 84), band[0] + g.y * band[1] - 62], h = this.held, plants = (h?.garden ?? m.garden).map((g, i) => ({ g, i })).sort((a, b) => a.g.y - b.g.y), got = Object.values(m.found).reduce((a, b) => a + b, 0);
+    return div().id("garden-box").relative().w(W).h(H).rounded(22).overflow_hidden().child(pic("garden").absolute().left(0).top(0).w(W).h(H).rounded(22)).child(div().absolute().left(0).top(0).w(W).h(H).rounded(22).border(3).border_color("#ffffff"))
+      .on_window_mouse_move((e, cx) => { if (!h) return; if (e.pressed_button !== "left") return void this.put(cx); const x = Math.min(1, Math.max(0, h.x + (e.position.x - h.from.x) / (W - 84))), y = Math.min(1, Math.max(0, h.y + (e.position.y - h.from.y) / band[1])); this.held = { ...h, garden: h.garden.map((g, i) => (i === h.i ? { ...g, x, y } : g)) }; cx.notify(); }).on_window_mouse_up("left", (_e, cx) => this.put(cx))
+      .child(h_flex().absolute().left(18).right(14).top(13).items_center().child(glass(h_flex().h(30).w(210).rounded(15).items_center().justify_center().shadow_sm(), [210, 30, 15], GEL.ice).text_size(14).font_weight(700).text_color(INK).child(div().relative().child(got ? `Our garden, ${got} picked` : "Our garden"))).child(div().flex_1()).child(button("garden-x", "close", "Close", () => closeOverlay(props().overlay), 26)))
+      .when(!plants.length, (el) => el.child(h_flex().absolute().left(0).right(0).top(150).justify_center().child(div().px(16).py(10).rounded(16).bg("#ffffff").text_size(13).font_weight(700).text_color(INK).child("The plant beside your pet grows while agents work. Pick it when it blooms."))))
+      .children(plants.map(({ g, i }) => { const [x, y] = at(g); return pic(g.k).id(`g-${i}`).absolute().left(x).top(y).size(84).cursor_pointer().tooltip(PLANTS[g.k][2]).on_mouse_down("left", (e, cx) => { stop(e, cx); this.held = { i, x: g.x, y: g.y, from: e.position, garden: m.garden }; }); }))
+      .when(!!m.pet && !m.away, (el) => el.child(lively(div().absolute().left(538).w(88).h(110), "g-pet", m, this.held ? 1 : 0, 176).child(drawn(m, this.held ? 1 : 0, 110))))
+      .child(h_flex().absolute().left(14).right(14).bottom(12).h(66).px(8).gap(4).items_center().justify_between().rounded(18).bg("#fffffff0").shadow_md().children(Object.keys(PLANTS).map((k) => { const n = m.found[k]; return v_flex().id(`kind-${k}`).w(50).items_center().tooltip(n ? PLANTS[k][2] : `Not found yet${PLANTS[k][1] < 4 ? ", and rare" : ""}`).child(n ? pic(k).size(38) : div().size(38).flex().items_center().justify_center().text_size(20).font_weight(700).text_color("#8fb3c9").child("?")).child(div().text_size(13).font_weight(700).text_color(n ? INK : "#7a9db3").child(n ? String(n) : " ")); })));
+  }
+  put(cx) { const h = this.held; if (!h) return; this.held = null; if (h.garden !== me().garden) keep({ garden: h.garden }); cx.notify(); }
+}
+
+/** The focus timer and your to-dos, on one card. */
+export class Desk {
+  constructor(cx) { this.text = field(this, "", (t, cx) => { const more = addTodo(me(), t); if (more) { keep(more); this.text.set_value(""); } cx.notify(); }); cx.timer.after(60, () => this.text.focus()); const beat = (cx) => { if (me().focus) cx.notify(); cx.timer.after(1000, beat); }; beat(cx); }
+  draw() {
+    const m = me(), f = m.focus, list = [...m.todos.filter((t) => !t.done), ...m.todos.filter((t) => t.done)], done = m.todos.length - m.todos.filter((t) => !t.done).length;
+    return sheet("desk")
+      .child(h_flex().items_center().child(div().flex_1().text_size(15).font_weight(700).child("Focus")).child(button("desk-x", "close", "Close this card", () => closeOverlay(props().overlay), 22)))
+      .child(f ? h_flex().h(44).gap(12).items_center().child(pic("clock").size(40)).child(div().flex_1().text_size(28).font_weight(700).child(clock(f.until - Date.now()))).child(pill("stop", "Stop", () => keep({ focus: null }), GEL.rose, 90, 32))
+        : h_flex().h(44).gap(8).items_center().child(pic("clock").size(40)).children([15, 25, 50].map((n) => pill(`focus-${n}`, `${n} min`, (_e, cx) => { keep({ focus: { min: n, until: Date.now() + n * 60000 } }); cx.notify(); }, GEL.sky, 110, 36))))
+      .child(small(f ? "Your pet only speaks up if an agent needs you." : "Finished agents wait until the time is up. Your plant grows faster."))
+      .child(h_flex().mt(4).items_center().child(div().flex_1().text_size(15).font_weight(700).child("To do")).when(done > 0, (el) => el.child(tiny("clear", "Clear done", () => keep({ todos: me().todos.filter((t) => !t.done) })))))
+      .child(h_flex().flex_none().child(line(this.text, "todo", "Add something to do")))
+      .child(v_flex().id("todos").flex_1().min_h(0).gap(3).overflow_y_scroll().when(!list.length, (el) => el.child(small("Tick one off and your pet gets a treat. Or give it to an agent.")))
+        .children(list.map((t) => h_flex().id(`todo-${t.id}`).flex_none().w_full().min_h(36).py(4).px(8).gap(9).rounded(10).items_center().bg(t.done ? "#e9f3f9" : "#ffffff").border_1().border_color("#c3dff0")
+          .child(div().id(`tick-${t.id}`).flex_none().size(20).rounded(10).border(2).border_color(t.done ? "#3aa51b" : "#62b2e8").bg(t.done ? "#5cc92f" : "#ffffff").text_color("#ffffff").text_size(12).font_weight(700).flex().items_center().justify_center().cursor_pointer().tooltip(t.done ? "Not done after all" : "Done").hover((s) => s.border_color("#2f9f17")).on_click(() => keep(tick(me(), t.id))).child(t.done ? "✓" : ""))
+          .child(div().flex_1().min_w(0).text_size(13).text_color(t.done ? "#6f8fa3" : INK).when(!!t.done, (el) => el.line_through()).child(t.t))
+          .when(!t.done, (el) => el.child(tiny(`give-${t.id}`, "Give to an agent", () => { closeOverlay(props().overlay); openStart(t.t); })))
+          .child(button(`drop-${t.id}`, "close", "Remove", () => keep({ todos: me().todos.filter((x) => x.id !== t.id) }), 16)))));
   }
 }

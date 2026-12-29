@@ -9,8 +9,12 @@
       { "id": "aero-main", "type": "block", "padding": [0, 14],
         "content": { "tab": "active", "pane": { "gap": 12, "radius": 10, "lone": true, "shadow": "lg", "background": "#052338",
           "border": { "width": 2, "color": "#ffffffa6" }, "focus": { "width": 2, "color": "#d8f8ff" },
-          "header": { "content": { "mod": "aero", "props": { "role": "pane" } }, "height": 32, "position": "top", "reveal": "always" } } } }
+          "header": { "content": { "mod": "aero", "props": { "role": "pane" } }, "height": 32, "position": "top", "reveal": "always" } } } },
+      { "id": "aero-side", "type": "column", "hidden": true, "size": { "px": 330 }, "min": 260, "max": 700, "padding": [0, 14], "children": [
+        { "id": "aero-panels", "type": "stack", "active": "aero-files", "children": [
+          { "id": "aero-files", "type": "block", "background": "#052338", "border": { "width": 2, "color": "#e8f7ff" }, "radius": 12, "content": { "mod": "files", "props": { "bare": true } } },
+          { "id": "aero-changes", "type": "block", "background": "#052338", "border": { "width": 2, "color": "#e8f7ff" }, "radius": 12, "content": { "mod": "changes", "props": { "bare": true } } } ] } ] }
     ] },
-    { "id": "aero-hill", "type": "block", "size": { "px": 136 }, "content": { "mod": "aero", "props": { "role": "hill" } } }
+    { "id": "aero-hill", "type": "block", "size": { "px": 146 }, "content": { "mod": "aero", "props": { "role": "hill" } } }
   ]
 }
