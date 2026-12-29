@@ -1,8 +1,8 @@
 // The pet on the grass with its plant beside it, the garden, and the card with the focus timer and your to-dos.
 import { div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { agents, closeOverlay, exec, hc, openOverlay, props } from "herdr";
-import { asks, field, line, sheet, small } from "./crew.js";
+import { agents, closeOverlay, openOverlay, props } from "herdr";
+import { field, line, sheet, small } from "./crew.js";
 import { GEL, INK, art, button, crewOf, dial, glass, label, pill, stop, tiny } from "./kit.js";
 import { GARDENS, PLANTS, SPOTS, WEEDS, addTodo, another, any, begin, colorOf, dry, finished, focusOver, focusing, full, keep, last, level, longer, me, minute, nameOf, needed, needs, opens, patches, pause, picked, resume, ripe, stage, swap, thirsty, tick, timeLeft, water, wearing, weed, weeds } from "./pet.js";
 import { openStart } from "./start.js";
@@ -18,9 +18,6 @@ export const drawn = (m, face, h) => { const w = h * 0.8, at = (n) => pic(n).abs
 /** Breathing, hopping or asleep. */
 export const lively = (el, id, m, face, y) => el.id(`${id}-${m.pet}-${face}`).loop("top", face === 1 ? { from: y, to: y - 8, period: 420 } : face === 0 ? { from: y, to: y - 2, period: 1700 } : { from: y, to: y + 2, period: 3400 });
 
-/** Says it out loud, if you turned that on. */
-export const speak = (text, always = false) => { if (always || me().loud) exec("say", [text]).catch(() => null); };
-
 export class Buddy {
   constructor(cx) { this.missed = 0; const each = (cx) => { const m = me(), more = m.pet && minute(m, agents().some((a) => a.status === "working"), Date.now()); if (more) keep(more); cx.notify(); cx.timer.after(60000, each); }; cx.timer.after(3000, each); }
   say(cx, text, { happy = false, go = null, ms = 6000 } = {}) { const said = (this.line = { text, happy, go }); cx.timer.after(ms, (cx) => { if (this.line === said) { this.line = null; cx.notify(); } }); }
@@ -30,12 +27,12 @@ export class Buddy {
     const was = this.was; this.was = new Map(list.map((a) => [a.address, a.status])); if (!was) return; let m = me(), more = null;
     for (const a of list) {
       const before = was.get(a.address);
-      if (a.status === "blocked" && before && before !== "blocked") { this.say(cx, `${name(a)} needs you`, { go: a, ms: 12000 }); if (m.loud) hc(["read", a.address]).then((r) => speak(`${name(a)} needs you. ${asks(r.stdout ?? "")?.question ?? ""}`), () => null); }
+      if (a.status === "blocked" && before && before !== "blocked") this.say(cx, `${name(a)} needs you`, { go: a, ms: 12000 });
       else if (before === "working" && (a.status === "done" || a.status === "idle")) {
         const old = level(m.xp); if (m.pet) { more = finished(m, today()); m = { ...m, ...more }; } const now = level(m.xp), got = now > old ? opens(now) : []; // an egg passes on the news but learns nothing
         if (focusing(m)) { this.missed++; continue; }
         const crew = crewOf(a.address), over = crew && list.filter((x) => crewOf(x.address) === crew).length > 1 && !list.some((x) => crewOf(x.address) === crew && (x.status === "working" || x.status === "blocked"));
-        this.say(cx, now === old ? (over ? `${crew} is all done!` : `${name(a)} ${any(FINISHED)}`) : got.length ? `level ${now}! I unlocked ${got[0]}` : `level ${now}!`, { happy: true, go: a, ms: 8000 }); speak(this.line.text);
+        this.say(cx, now === old ? (over ? `${crew} is all done!` : `${name(a)} ${any(FINISHED)}`) : got.length ? `level ${now}! I unlocked ${got[0]}` : `level ${now}!`, { happy: true, go: a, ms: 8000 });
       }
     }
     if (more) cx.timer.after(0, () => keep(more));
@@ -45,7 +42,7 @@ export class Buddy {
   watch(cx, f) {
     const until = f && f.left === undefined ? f.until : null; if (this.until === until) return; this.until = until; if (!until) return;
     cx.timer.after(Math.max(0, until - Date.now()), (cx) => {
-      const m = me(), n = this.missed; if (m.focus?.until !== until || m.focus.left !== undefined) return; keep(focusOver(m, today())); if (f.rest) this.say(cx, "break's over! ready?", { happy: true, go: openDesk, ms: 20000 }); else { this.missed = 0; this.say(cx, `${f.min} minutes done! ${n ? `${n} ${n > 1 ? "agents" : "agent"} finished meanwhile` : "Tap me for a break"}`, { happy: true, go: n ? openDesk : () => keep(begin(5, Date.now(), { rest: true })), ms: 30000 }); } speak(this.line.text);
+      const m = me(), n = this.missed; if (m.focus?.until !== until || m.focus.left !== undefined) return; keep(focusOver(m, today())); if (f.rest) this.say(cx, "break's over! ready?", { happy: true, go: openDesk, ms: 20000 }); else { this.missed = 0; this.say(cx, `${f.min} minutes done! ${n ? `${n} ${n > 1 ? "agents" : "agent"} finished meanwhile` : "Tap me for a break"}`, { happy: true, go: n ? openDesk : () => keep(begin(5, Date.now(), { rest: true })), ms: 30000 }); }
     });
   }
 
@@ -57,12 +54,12 @@ export class Buddy {
       .child(ready ? label("Pick me!", GEL.sun, 84) : h_flex().relative().w(84).h(22).mt(3).rounded(11).overflow_hidden().border(2).border_color("#ffffff").bg("#d6e6ee").shadow_sm().items_center().justify_center().text_size(11.5).font_weight(700).text_color(INK).child(div().absolute().left(0).top(0).h(18).w(Math.max(9, 80 * part)).rounded(9).bg("#8fe04a")).child(div().relative().child(`${Math.max(1, Math.ceil(needed(p) - p.min))} min left`)));
   }
 
-  draw(cx, open, talk) {
+  draw(cx, open) {
     const m = me(), said = this.line, now = Date.now(), f = m.focus, chores = dry(last(m), now) + weeds(last(m), now); this.watch(cx, f); const key = `${m.pet} ${colorOf(m)} ${wearing(m)} ${m.plant && stage(m.plant)}`; if (this.key !== key) { this.key = key; for (const ms of [120, 500, 1500]) cx.timer.after(ms, (cx) => cx.notify()); }
     const side = (id, name, tip, act, n) => div().id(id).relative().size(34).cursor_pointer().tooltip(tip).accessibility_label(tip).hover((s) => s.opacity(0.8)).on_mouse_down("left", stop).on_click((e, cx) => { stop(e, cx); act(); }).child(glass(div().absolute().left(0).top(0).size(34).rounded(17).shadow_md(), [34, 34, 17], GEL.ice)).child(name === "daisy" ? bed(name, 26).absolute().left(6).top(4) : pic(name).absolute().left(5).top(5).size(24))
       .when(!!n, (el) => el.child(div().absolute().left(21).top(-4).min_w(17).h(17).px(4).rounded(9).bg("#f0384a").text_color("#ffffff").text_size(10).font_weight(700).flex().items_center().justify_center().child(String(n))));
     if (!m.pet) return v_flex().id("egg").flex_none().w(118).h_full().justify_end().items_center().cursor_pointer().on_click(openToy).child(div().relative().size(84).child(art("egg").id("egg-pic").absolute().left(0).size(84).loop("top", { from: 2, to: -2, period: 900 }))).child(label("tap to hatch", GEL.leaf).text_color("#ffffff")).when(!!said, (el) => el.child(this.bubble(said, open, 110)));
-    const awake = !!said || !!m.focus || agents().some((a) => a.status !== "idle"), hungry = needs(m).food < 1, face = said?.happy ? 1 : awake ? 0 : 2, tools = v_flex().flex_none().h_full().justify_end().gap(6).pb(2).child(side("talk", "mic", "Talk to your pet (cmd-j)", talk)).child(f ? div().id("desk").relative().size(34).cursor_pointer().tooltip("Your timer and to-dos").accessibility_label("Your timer and to-dos").hover((s) => s.opacity(0.8)).on_mouse_down("left", stop).on_click((e, cx) => { stop(e, cx); openDesk(); }).child(dial(34, timeLeft(f, now) / (f.min * 60000), f.rest ? GEL.sky : GEL.leaf, div().text_size(12).font_weight(700).child(String(Math.ceil(timeLeft(f, now) / 60000))))) : side("desk", "clock", "Focus timer and to-dos", openDesk, m.todos.filter((t) => !t.done).length)).child(side("garden", "daisy", chores ? "Your garden, it needs you" : "Your garden", openGarden, chores));
+    const awake = !!said || !!m.focus || agents().some((a) => a.status !== "idle"), hungry = needs(m).food < 1, face = said?.happy ? 1 : awake ? 0 : 2, tools = v_flex().flex_none().h_full().justify_end().gap(6).pb(2).child(f ? div().id("desk").relative().size(34).cursor_pointer().tooltip("Your timer and to-dos").accessibility_label("Your timer and to-dos").hover((s) => s.opacity(0.8)).on_mouse_down("left", stop).on_click((e, cx) => { stop(e, cx); openDesk(); }).child(dial(34, timeLeft(f, now) / (f.min * 60000), f.rest ? GEL.sky : GEL.leaf, div().text_size(12).font_weight(700).child(String(Math.ceil(timeLeft(f, now) / 60000))))) : side("desk", "clock", "Focus timer and to-dos", openDesk, m.todos.filter((t) => !t.done).length)).child(side("garden", "daisy", chores ? "Your garden, it needs you" : "Your garden", openGarden, chores));
     if (m.away) return h_flex().flex_none().h_full().gap(4).items_end().child(this.plant(m)).child(v_flex().id("away").w(112).h_full().justify_end().items_center().cursor_pointer().tooltip("Call it back").on_click(() => { keep({ away: false }); openToy(); }).child(pic(`egg-${m.shell}`).w(70).h(81)).child(label(`${nameOf(m)} is inside`, GEL.ice))).child(tools);
     return h_flex().flex_none().h_full().gap(4).items_end().child(this.plant(m))
       .child(v_flex().id("buddy").relative().w(112).h_full().justify_end().items_center().cursor_pointer().on_click(openToy).on_hover((on, cx) => { this.over = on; cx.notify(); })

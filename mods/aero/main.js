@@ -1,14 +1,13 @@
 // Aero: a bright sky with glass on it. One mod draws every part, picked by props().role:
 // tabs (the bar on top), spaces (the glass list on the left), pane (a window's title bar), hill (your agents and your buddy, on the grass),
-// agent and crew (the cards, crew.js), start and guide (start.js), garden and desk (buddy.js), talk (talk.js), toy (the pet's home, toy.js). With no role it's a notification.
+// agent and crew (the cards, crew.js), start and guide (start.js), garden and desk (buddy.js), toy (the pet's home, toy.js). With no role it's a notification.
 import { View, div } from "gpui-kit";
 import { HoverCard, h_flex, v_flex } from "gpui-base";
-import { agents, checking, closeOverlay, hc, layout, nextCommand, openOverlay, panes, props, run, setAgentOrder, settings, spaces } from "herdr";
+import { agents, checking, closeOverlay, hc, layout, openOverlay, panes, props, run, setAgentOrder, settings, spaces } from "herdr";
 import { Buddy, Desk, Garden, pic } from "./buddy.js";
 import { AgentCard, CrewCard, end, fold, folded, join, lineUp, newName, openAgent, openCrew, tag, togetherBar } from "./crew.js";
 import { COLORS, GEL, INK, SAY, ago, art, button, colorOf, crewOf, everyone, glass, helpers, label, leads, names, pill, program, stop, task, tool } from "./kit.js";
 import { me } from "./pet.js";
-import { Talk, openTalk } from "./talk.js";
 import { StartCard, appoint, gather, guide, openGuide, openStart, welcome } from "./start.js";
 import { Toy } from "./toy.js";
 
@@ -25,7 +24,7 @@ export default class Aero extends View {
   // Pictures arrive a moment after they're first asked for, and nothing redraws for them: ask for all of them now, then draw again.
   init(_p, cx) {
     const role = props()?.role; for (const ms of [150, 600, 2000]) cx.timer.after(ms, (cx) => cx.notify());
-    if (role === "hill") { this.pet = new Buddy(cx); this.peeks = {}; if (!checking()) cx.timer.after(1500, welcome); cx.spawn(async () => { for (;;) if ((await nextCommand()) === "talk") openTalk(); }); } else if (role) this.part = role === "toy" ? new Toy(cx) : role === "agent" ? new AgentCard(this, cx) : role === "crew" ? new CrewCard() : role === "start" ? new StartCard(this, cx) : role === "garden" ? new Garden(cx) : role === "desk" ? new Desk(cx) : role === "talk" ? new Talk(cx) : null;
+    if (role === "hill") { this.pet = new Buddy(cx); this.peeks = {}; if (!checking()) cx.timer.after(1500, welcome); } else if (role) this.part = role === "toy" ? new Toy(cx) : role === "agent" ? new AgentCard(this, cx) : role === "crew" ? new CrewCard() : role === "start" ? new StartCard(this, cx) : role === "garden" ? new Garden(cx) : role === "desk" ? new Desk(cx) : null;
     else if (this.buddys()) closeOverlay(props().overlay);
   }
   /** News about an agent, which the buddy tells you itself unless it's inside its toy. */
@@ -145,12 +144,12 @@ export default class Aero extends View {
       .child(h_flex().id("hill").flex_1().min_w(0).h_full().gap(6).items_end().overflow_x_scroll()
         .children(order.map((x) => (x.a ? this.stand(x.a, name) : this.crew(x, name))))
         .child(v_flex().id("ghost").relative().flex_none().w(118).items_center().cursor_pointer().hover((s) => s.opacity(0.8)).on_click(openStart).child(div().relative().w(46).h(80).child(art("fig-aqua").absolute().left(0).top(14).w(46).h(66).opacity(0.38)).child(art("new").absolute().left(11).top(45).size(24))).child(label(list.length ? "Start more" : "Start an agent", GEL.leaf).text_color("#ffffff"))))
-      .child(this.pet.draw(cx, (a) => (a.status === "blocked" ? openAgent(a) : run("agent.focus", { terminal: a.address })), openTalk))
+      .child(this.pet.draw(cx, (a) => (a.status === "blocked" ? openAgent(a) : run("agent.focus", { terminal: a.address }))))
       .when(!!d?.on && d.x != null, (el) => el.child(art(`fig-${colorOf(d.a.address)}`).absolute().left(d.x - 23).top(d.y - 30).w(46).h(66)));
   }
 
   render(cx) {
     const p = props() ?? {};
-    switch (p.role) { case "tabs": return this.tabs(); case "spaces": return this.spaces(); case "pane": return this.pane(p.pane); case "hill": return this.hill(cx); case "together": return togetherBar(p); case "tag": return tag(p); case "guide": return guide(); case "toy": case "agent": case "crew": case "start": case "garden": case "desk": case "talk": return this.part.draw(cx); default: return this.toast(); }
+    switch (p.role) { case "tabs": return this.tabs(); case "spaces": return this.spaces(); case "pane": return this.pane(p.pane); case "hill": return this.hill(cx); case "together": return togetherBar(p); case "tag": return tag(p); case "guide": return guide(); case "toy": case "agent": case "crew": case "start": case "garden": case "desk": return this.part.draw(cx); default: return this.toast(); }
   }
 }

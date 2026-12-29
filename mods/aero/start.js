@@ -7,7 +7,7 @@ import { GEL, INK, art, button, crewOf, leads, names, pill, program, tiny } from
 
 export const MOST = 6, here = () => spaces().find((s) => s.active), folderOf = (s) => { const tabs = new Set((s?.tabs ?? []).map((t) => t.id)); return panes().find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s?.folder || ""; };
 export const openStart = (task, folder) => openOverlay({ mod: "aero", kind: "popup", frame: "none", width: 400, height: 510, props: { role: "start", task: typeof task === "string" ? task : "", folder: typeof folder === "string" ? folder : "" } });
-export const openGuide = () => openOverlay({ mod: "aero", kind: "dialog", frame: "none", width: 560, height: 540, props: { role: "guide" } });
+export const openGuide = () => openOverlay({ mod: "aero", kind: "dialog", frame: "none", width: 560, height: 480, props: { role: "guide" } });
 
 /** What to run for a choice like { claude: 2, codex: 1 }: one entry an agent, each in a tab of its own. */
 export function plan(kinds, count, name) { const all = kinds.flatMap((k) => Array.from({ length: count[k.key] ?? 0 }, () => k)); return all.map((k, i) => ({ argv: k.run, name: all.length > 1 ? `${name} ${i + 1}` : undefined })); }
@@ -78,7 +78,6 @@ export function guide() {
       .child(row([figure("aqua"), figure("pink")], "Drag one onto another to group them", "Click the group's name to pick a leader and give it a goal."))
       .child(row([art("ask").size(34)], "The ? means an agent needs you", "Click the orange button at the top to read its question and answer it."))
       .child(row([figure("violet"), art("new").size(24)], "Start one, or a whole group", "The see-through figure starts up to six on one task."))
-      .child(row([image("mods/aero/art/mic.webp").size(44)], "Say what you want", "Press cmd-J, then your dictation key, or type. Try \"start two Claudes to fix the tests\"."))
       .child(row([icon("search"), icon("files"), icon("settings")], "Tools are at the top right", "Find, files, changes and settings. Right-click anything for more."))
       .child(row([art("egg").size(44), image("mods/aero/art/daisy.webp").size(40)], "Tap the egg, and pick the plant", "Your pet tells you when agents finish. The plant grows while they work.")))
     .child(h_flex().justify_end().child(pill("guide-ok", "Got it", close, GEL.leaf, 130, 34)));
