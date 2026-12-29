@@ -5,7 +5,7 @@ import { agents, closeOverlay, hc, knownAgents, openOverlay, props, run } from "
 import { drawn, openDesk, openGarden, pic, speak } from "./buddy.js";
 import { asks, crown, field, join, line, newName, openAgent, press, sheet, small, tell } from "./crew.js";
 import { GEL, INK, art, button, crewOf, everyone, leads, names, pill } from "./kit.js";
-import { addTodo, keep, me } from "./pet.js";
+import { addTodo, begin, keep, me, pause, resume } from "./pet.js";
 import { MOST, folderOf, here, launch, openStart, plan } from "./start.js";
 
 export const openTalk = () => openOverlay({ mod: "aero", kind: "dialog", frame: "none", width: 600, height: 312, props: { role: "talk" } });
@@ -23,7 +23,9 @@ export function understand(text, { who = [], kinds = [], asking = null, inView =
     if (at >= 0 && asking.q.options[at]) return { do: "answer", at, say: `Answer ${asking.name}: ${asking.q.options[at]}`, more: asking.q.question };
   }
   if ((m = /^(?:remind me (?:to|about)|remember to|(?:add|new|make|create)(?: an?| the)? (?:to-?do|to do|task|reminder)(?: to| for| about)?:?|to-?do:?|to do:|add to (?:my )?(?:to-?do|to do)s?(?: list)?:?)\s+(.+)$/i.exec(t))) return { do: "todo", text: cap(m[1]), say: "Add to your to-dos", more: cap(m[1]) };
-  if (/^(stop|end|cancel)( the| my)? (focus|timer|focusing)/i.test(t)) return { do: "unfocus", say: "Stop the focus timer" };
+  if (/^(stop|end|cancel)( the| my)? (focus|timer|focusing|break)/i.test(t)) return { do: "unfocus", say: "Stop the timer" };
+  if ((m = /^(pause|resume|continue)( the| my)? (focus|timer)/i.exec(t))) return /^pause/i.test(m[1]) ? { do: "pause", say: "Pause the timer" } : { do: "resume", say: "Carry on with the timer" };
+  if ((m = /^(?:take|start|have)?\s*a? ?(?:(\d+)[ -]?min(?:ute)?s? )?break(?: time)?$/i.exec(t))) return { do: "focus", rest: true, n: Math.min(60, Math.max(1, +(m[1] ?? 5))), say: `Take a ${m[1] ?? 5} minute break` };
   if ((m = /^(?:start )?(?:an? )?(?:(\d+|[a-z]+(?:[ -]five)?)(?: |-)?(?:min|minutes?) )?(?:focus|timer|pomodoro)(?: timer| time| session| mode)?(?: (?:for|of)?\s*(\d+|[a-z]+(?:[ -]five)?)(?: ?min(?:ute)?s?)?)?$/i.exec(t))) { const n = count((m[1] ?? m[2] ?? "").toLowerCase()) || 25; if (n >= 5 && n <= 180) return { do: "focus", n, say: `Focus for ${n} minutes` }; }
   if ((m = /^(?:start|launch|spin up|run|open|create|get me|give me|new)\s+(.+?)(?:\s+(?:to|on|that|who|for|and have (?:it|them))\s+(.+))?$/i.exec(t))) {
     const counts = {}; for (const part of m[1].toLowerCase().split(/\s*(?:,|\band\b|\bplus\b)\s*/)) { const p = /^(?:(\d+|a|an|one|two|three|four|five|six)(?: new| more)?\s+)?(.+?)$/.exec(part), w = p?.[2].replace(/\s*(agents?|instances?|codes?|clis?)$/i, "").trim(), forms = w && [w, w.replace(/s$/, ""), w.replace(/es$/, "")], k = !p ? null : kinds.find((k) => w && [flat(k.name).split(" ")[0], flat(k.name), k.key].some((n) => forms.includes(n))) ?? (/^(new )?(agents?|helpers?)$/.test(p[2]) ? kinds[0] : null); if (!k) { counts.no = 1; break; } counts[k.key] = (counts[k.key] ?? 0) + (count(p[1] ?? "one") || 1); }
@@ -55,7 +57,7 @@ export class Talk {
   async act(cx) {
     const it = understand(this.text.value(), this.context()); if (!it || this.busy) return; this.busy = true; const all = agents(), send = (a) => hc(["send", "--json", a.address, "--", it.text]).then((r) => r.code === 0, () => false), close = () => closeOverlay(props().overlay); let said = "Done", ok = true, stay = false;
     if (it.do === "answer") { ok = await press(this.asking.a.address, it.at, this.asking.q); said = ok ? `Answered ${this.asking.name}` : "It moved on, so I didn't press anything"; }
-    else if (it.do === "todo") keep({ ...addTodo(me(), it.text) }), (said = "On your list"); else if (it.do === "focus") keep({ focus: { min: it.n, until: Date.now() + it.n * 60000 } }), (said = `${it.n} minutes, go!`); else if (it.do === "unfocus") keep({ focus: null }), (said = "Timer stopped");
+    else if (it.do === "todo") keep({ ...addTodo(me(), it.text) }), (said = "On your list"); else if (it.do === "focus") keep({ ...begin(it.n, Date.now(), it.rest && { rest: true }), ...(!it.rest && { len: it.n }) }), (said = `${it.n} minutes, go!`); else if (it.do === "pause" || it.do === "resume") { const f = me().focus; ok = !!f && (f.left === undefined) === (it.do === "pause"); if (ok) keep((it.do === "pause" ? pause : resume)(me(), Date.now())); said = ok ? (it.do === "pause" ? "Paused" : "Carrying on") : "There's no timer to do that to"; } else if (it.do === "unfocus") keep({ focus: null }), (said = "Timer stopped");
     else if (it.do === "start") { const s = here(), name = s ? newName({ space: s.id, space_name: s.name }, { space: s.id }, all.map((a) => crewOf(a.address))) : "Group 1"; const why = await launch({ all: plan(this.kinds, it.counts, name), name, space: s, folder: folderOf(s), task: it.text, lead: it.n > 1 && !!it.text }); ok = !why; said = why ?? (it.n > 1 ? `Starting ${name}` : "Starting it"); }
     else if (it.do === "next") { const a = everyone().find((x) => x.status === "blocked"); if (a) { close(); return openAgent(a); } said = "Nobody needs you right now"; } else if (it.do === "garden") { close(); return openGarden(); } else if (it.do === "desk") { close(); return openDesk(); }
     else if (it.do === "status") { const list = everyone(), n = (s) => list.filter((a) => a.status === s).length, part = (k, one, many = one) => (k ? [`${k} ${k > 1 ? many : one}`] : []); said = list.length ? `${[...part(n("blocked"), "needs you", "need you"), ...part(n("working"), "working"), ...part(n("done"), "done"), ...part(n("idle"), "idle")].join(", ")}` : "No agents are running."; stay = true; }

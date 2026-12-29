@@ -16,12 +16,17 @@ To add it, tell your agent:
 - **Answer from anywhere.** One orange button counts who needs you. Their question opens as a card with the answers as buttons.
 - **Start a team in one go.** Up to six agents on one task, each in its own git worktree if you like.
 - **Get a review.** One click has another agent check what a finished one changed.
-- **Keep your day in view.** A focus timer, a to-do list you can hand to an agent, and a garden that grows while they work.
+- **Focus.** A round timer you can pause or stretch, on its own or on one of your to-dos. Agents that finish wait until you're done; only one that needs you gets through. Any to-do can go to an agent instead.
+- **Grow gardens.** A plant grows while your agents work. Pick it and it lands in your garden, where plants snap into place, get thirsty and draw butterflies. Fill all twelve places and the next garden starts: meadow, beach, snow, undersea, candy or night.
 - **Look after a pet.** Seven of them, with clothes, treats, games and a home. It tells you when an agent finishes, out loud if you want.
 
-| Talk | Groups | Pet |
-| --- | --- | --- |
-| ![Talk](shots/talk.png) | ![A group and its leader](shots/group.png) | ![The pet's toy](shots/pet.png) |
+| Talk | Groups |
+| --- | --- |
+| ![Talk](shots/talk.png) | ![A group and its leader](shots/group.png) |
+| **Garden** | **Focus and to-dos** |
+| ![A garden](shots/garden.png) | ![The focus timer and to-dos](shots/focus.png) |
+| **Everything you can grow** | **Pet** |
+| ![All fourteen plants](shots/plants.png) | ![The pet's toy](shots/pet.png) |
 
 How it's built is in [RECIPE.md](RECIPE.md). Built and tried on macOS.
 
