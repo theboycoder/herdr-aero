@@ -9,3 +9,5 @@ To add it, tell your agent:
 > Read ~/.config/herdr-app/AGENTS.md, then add this layout: herdr.dev/layouts/theboycoder/herdr-aero
 
 What it does and how it's built is in [RECIPE.md](RECIPE.md). Built and tried on macOS.
+
+MIT licensed, code and art. See [LICENSE](LICENSE).
