@@ -33,10 +33,9 @@ export class Toy {
     const beat = (cx) => { if (this.game !== g || g.over) return; const now = Date.now(); step(g, Math.min(0.05, (now - was) / 1000), this.x); was = now; if (g.over) this.finish(g); cx.notify(); cx.timer.after(kind === "pairs" ? 90 : 16, beat); }; beat(cx);
   }
   finish(g) { if (g.paid) return; g.paid = true; g.ended = Date.now(); const m = me(), end = ends(m, g); g.won = end.won; keep({ ...cheer(m, end.fun, Date.now()), ...end.more }); }
-  /** Out of a game, back to the list. What you scored so far counts. */
   /** Once more. Not in the first moment, when a click or a space was still meant for the game. */
   again(cx) { if (Date.now() - (this.game.ended ?? 0) > 500) this.play(cx, this.game.kind); }
-
+  /** Out of a game, back to the list. What you scored so far counts. */
   quit(cx) { const g = this.game; if (!g) return; if (g.kind !== "pairs" && g.score) this.finish(g); this.game = null; this.go(cx, "play"); }
   /** The space bar hops, Escape leaves. */
   key(e, cx) { const g = this.game; if (!g) return; if (e.key === "escape") this.quit(cx); else if (e.key === "space" || e.key === "up") { if (g.over) this.again(cx); else if (g.kind === "hop") hop(g); } else return; stop(e, cx); cx.notify(); }
