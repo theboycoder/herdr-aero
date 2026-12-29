@@ -1,0 +1,125 @@
+// Aero: a bright sky with glass on it. One mod draws every part, picked by props().role:
+// tabs (the bar on top), spaces (the glass list on the left), pane (a window's title bar), hill (your agents and your buddy, on the grass),
+// agent and crew (the cards, crew.js), toy (the buddy's home, buddy.js). With no role it's a notification.
+import { View, div } from "gpui-kit";
+import { h_flex, v_flex } from "gpui-base";
+import { agents, closeOverlay, openOverlay, panes, props, run, setAgentOrder, settings, spaces } from "herdr";
+import { Buddy, PET_ART, Toy, me } from "./buddy.js";
+import { AgentCard, CrewCard, end, fold, folded, join, lineUp, newName, openAgent, openCrew, tag, togetherBar } from "./crew.js";
+import { COLORS, GEL, INK, SAY, art, button, colorOf, crewOf, glass, label, names, pill, program, stop } from "./kit.js";
+
+const ART = [...Object.keys(COLORS).map((c) => `fig-${c}`), ...Object.keys(SAY).map((s) => `dot-${s}`), "new", "split", "full", "close", "ask", ...PET_ART];
+const hue = (name) => Object.values(COLORS)[[...name].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % 8]; // a group's color comes from its name
+const newAgent = () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 });
+
+export default class Aero extends View {
+  // Pictures arrive a moment after they're first asked for, and nothing redraws for them: ask for all of them now, then draw again.
+  init(_p, cx) {
+    const role = props()?.role; for (const ms of [150, 600, 2000]) cx.timer.after(ms, (cx) => cx.notify());
+    if (role === "hill") this.pet = new Buddy(); else if (role) this.part = role === "toy" ? new Toy(cx) : role === "agent" ? new AgentCard(this, cx) : role === "crew" ? new CrewCard() : null;
+    else if (this.buddys()) closeOverlay(props().overlay);
+  }
+  /** News about an agent, which the buddy tells you itself unless it's inside its toy. */
+  buddys() { const p = props() ?? {}; return !me().away && /^agent\./.test(p.action?.name ?? "") && / (finished|needs you)$/.test(p.title ?? ""); }
+  toast() {
+    const p = props() ?? {}; if (this.buddys()) return div();
+    return h_flex().id("toast").size_full().px(16).gap(11).items_center().bg("#f4fbff").text_color(INK).cursor_pointer().on_click(() => { if (p.action?.name) run(p.action.name, p.action.args ?? {}); closeOverlay(p.overlay); })
+      .child(art(`dot-${{ error: "blocked", warning: "blocked", success: "working" }[p.level] ?? "done"}`).size(18).flex_none()).child(v_flex().flex_1().min_w(0).child(div().text_size(13).font_weight(700).child(p.title ?? "")).when(!!p.body, (el) => el.child(div().text_size(12).child(p.body))));
+  }
+
+  /** Keeps this.w as wide as the element: glass is painted to size. */
+  sized(el) { return el.on_size_change((s, cx) => { this.w = Math.round(s.width / (settings().zoom || 1)); cx.notify(); }); }
+
+  tabs() {
+    const waiting = agents().filter((a) => a.status === "blocked"), list = (spaces().find((s) => s.active)?.tabs ?? []).filter((t) => !t.settled), w = Math.round(Math.max(92, Math.min(150, ((this.w ?? 1200) - (waiting.length ? 300 : 160)) / Math.max(1, list.length) - 8))); // they narrow before they scroll
+    return this.sized(h_flex().id("tabs")).size_full().pl(96).pr(16).gap(8).items_center()
+      .child(h_flex().id("tabs-row").min_w(0).h_full().gap(8).items_center().overflow_x_scroll().children(list.map((t) =>
+        glass(h_flex().id(`tab-${t.id}`).flex_none().w(w).h(32).rounded(16).px(12).gap(7).items_center().justify_center().cursor_pointer().shadow_md(), [w, 32, 16], t.active ? GEL.leaf : GEL.ice)
+          .text_size(12.5).font_weight(700).text_color(t.active ? "#ffffff" : INK)
+          .on_mouse_down("left", stop).on_click(() => run("tab.select", { id: t.id }))
+          .when(!!t.status, (el) => el.child(art(`dot-${t.status}`).size(15).flex_none().relative()))
+          .child(div().relative().min_w(0).truncate().child(t.named ? t.name : `Tab ${t.name}`)))))
+      .child(button("tab-new", "new", "New tab", newAgent, 30))
+      .child(h_flex().flex_1().children(ART.map((n) => art(n).size(1).opacity(0.01))))
+      .when(!!waiting.length, (el) => el.child(pill("waiting", waiting.length > 1 ? `${waiting.length} need you` : "1 needs you", () => openAgent(waiting[0]), GEL.sun, 118, 32)));
+  }
+
+  spaces() {
+    return v_flex().size_full().pl(14).child(
+      v_flex().size_full().p(8).gap(5).rounded(12).border(1.5).border_color("#ffffffd9").bg("#eefaff80")
+        .child(h_flex().px(8).pt(4).pb(4).items_center().justify_between().text_size(12).font_weight(700).text_color(INK).child("Spaces").child(button("space-new", "new", "New space", () => run("space.new", {}), 22)))
+        .child(v_flex().id("spaces").flex_1().gap(4).overflow_y_scroll().children(spaces().map((s) => {
+          const row = h_flex().id(`space-${s.id}`).w_full().flex_none().h(42).px(9).gap(9).rounded(11).items_center().cursor_pointer().on_click(() => run("space.select", { id: s.id }));
+          return (s.active ? glass(row.shadow_md(), [185, 42, 11], GEL.sky) : row.hover((x) => x.bg("#ffffff8c")))
+            .child(art(`dot-${s.status ?? "idle"}`).size(18).flex_none().relative())
+            .child(v_flex().relative().flex_1().min_w(0).text_color(s.active ? "#ffffff" : INK)
+              .child(div().truncate().text_size(12.5).font_weight(700).child(s.name))
+              .when(!!s.branch, (el) => el.child(div().truncate().text_size(10.5).text_color(s.active ? "#eafaff" : "#2f607f").child(s.branch))));
+        }))));
+  }
+
+  pane(id) {
+    const p = panes().find((x) => x.pane === id), title = p?.name ?? (p?.mod ? p.title : p?.program?.name) ?? "Terminal", at = p?.cwd?.split("/").filter(Boolean).pop();
+    const bar = this.sized(h_flex().id("bar")).size_full().pl(11).pr(8).gap(8).items_center().bg(p?.focused ? "#2f95e4" : "#a5cfe8").rounded_t(8);
+    return (this.w ? glass(bar, [this.w, 32, 8, 0], p?.focused ? GEL.sky : ["#e3f5ff", "#8dbfdf"]) : bar).text_color(p?.focused ? "#ffffff" : INK).text_size(12)
+      .child(div().relative().flex_none().size(20).rounded(5).bg("#ffffffe6").flex().items_center().justify_center().child(program(p?.program, 14)))
+      .child(div().relative().flex_none().font_weight(700).child(title))
+      .child(div().relative().flex_1().min_w(0).truncate().text_size(11).child([at, p?.branch].filter(Boolean).join(", ")))
+      .when(!!p?.status, (el) => el.child(h_flex().relative().flex_none().gap(5).items_center().text_size(11).font_weight(700).child(art(`dot-${p.status}`).size(14)).child(SAY[p.status])))
+      .child(button("split", "split", "Split", () => run("pane.split", { direction: "right", pane: id })))
+      .child(button("full", "full", p?.zoomed ? "Make smaller" : "Make bigger", () => run("pane.zoom", { pane: id })))
+      .child(button("close", "close", "Close", () => run("pane.close", { pane: id })));
+  }
+
+  /** Marks what a dragged agent is over. Hover isn't reported while a button is held, so it goes by the move itself: the grass gets the same one. */
+  catches(el, at) { return el.on_mouse_move((e) => { if (this.drag) this.under = { at, ...e.position }; }); }
+  target() { const d = this.drag, u = this.under; return d?.on && u && u.x === d.at.x && u.y === d.at.y ? u.at : null; }
+
+  /** One agent. Each has its own color; working ones sway, one that needs you hops under a "?", and the dot by its name says the rest. */
+  figure(a, name) {
+    const s = SAY[a.status] ? a.status : "idle", at = a.address, held = this.drag?.on && this.drag.a.address === at, body = art(`fig-${colorOf(at)}`).absolute().left(0).w(46).h(66), sure = this.sure === at;
+    const moving = s === "blocked" ? body.id(`hop-${at}`).loop("top", { from: 14, to: 2, period: 620 }) : s === "working" ? body.id(`sway-${at}`).loop("top", { from: 14, to: 9, period: 1900 }) : body.top(14);
+    return this.catches(v_flex().id(`agent-${at}`), at).relative().flex_none().w(118).items_center().cursor_pointer().when(held, (el) => el.opacity(0.35)).tooltip(`${a.program.name}, ${SAY[s]}. Right-click to message it, drag it onto another to group them.`)
+      .on_hover((on, cx) => { this.over = on ? at : this.over === at ? null : this.over; if (!on && sure) this.sure = null; cx.notify(); })
+      .on_mouse_down("left", (e) => { this.drag = { a, from: e.position, on: false }; }).on_mouse_down("right", () => openAgent(a))
+      .on_click(() => { if (!this.moved) run("agent.focus", { terminal: at }); })
+      .child(div().relative().w(46).h(80).child(div().absolute().left(3).top(73).w(40).h(8).rounded(4).bg("#0a3d0a4d")).child(moving)
+        .child(div().absolute().left(30).top(54).size(20).rounded(10).bg("#fffffff2").border(1).border_color("#ffffff").shadow_sm().flex().items_center().justify_center().child(program(a.program, 13)))
+        .when(s === "blocked", (el) => el.child(art("ask").absolute().left(33).top(0).size(24))))
+      .child(glass(h_flex().w(112).h(22).mt(3).px(8).gap(4).rounded(11).items_center().justify_center().shadow_sm(), [112, 22, 11], s === "blocked" ? GEL.sun : this.target() === at && !held ? GEL.leaf : GEL.ice).text_size(11).font_weight(700).text_color(INK).child(art(`dot-${s}`).size(11).flex_none().relative()).child(div().relative().min_w(0).truncate().child(name(a))))
+      .when(this.over === at && !this.drag?.on, (el) => el.child(sure ? div().absolute().left(2).top(2).child(pill("sure", "Close it?", (e, cx) => { stop(e, cx); this.sure = null; end(a); }, GEL.rose, 74, 22)) : div().absolute().left(12).top(4).child(button("bye", "close", "Close this agent", (e, cx) => { stop(e, cx); this.sure = at; cx.notify(); }, 20))));
+  }
+
+  /** A group: its members on one glass plate under its name. Folded, they stand close together. */
+  crew(g, name) {
+    const [light] = hue(g.name), small = folded().includes(g.name), asking = g.members.some((a) => a.status === "blocked");
+    return this.catches(v_flex().id(`crew-${g.name}`), g.members[0].address).flex_none().h_full().items_center().justify_end().rounded(14).border(2).border_color(light).bg("#ffffff5c").px(small ? 12 : 4)
+      .child(glass(h_flex().id(`tag-${g.name}`).absolute().top(-2).max_w(150).w(118).h(20).px(8).gap(4).rounded(10).items_center().justify_center().cursor_pointer().shadow_sm().tooltip("Message them all, see them side by side, rename or fold").on_click(() => openCrew(g.name)), [118, 20, 10], ["#ffffff", light]).absolute().top(-2).text_size(11).font_weight(700).text_color(INK).child(div().relative().min_w(0).truncate().child(`${g.name}, ${g.members.length}`)))
+      .child(small ? h_flex().id(`stack-${g.name}`).cursor_pointer().pb(6).on_click(() => fold(g.name, false)).children(g.members.slice(0, 6).map((a, i) => div().relative().flex_none().w(i ? 26 : 46).h(80).child(art(`fig-${colorOf(a.address)}`).absolute().left(i ? -20 : 0).top(14).w(46).h(66)).when(a.status === "blocked", (el) => el.child(art("ask").absolute().left(i ? 6 : 26).top(4).size(22))))).child(div().w(4)) : h_flex().children(g.members.map((a) => this.figure(a, name))))
+      .when(small, (el) => el.child(label(asking ? "needs you" : `${g.members.filter((a) => a.status === "working").length} working`, asking ? GEL.sun : GEL.ice)));
+  }
+
+  /** Dropped on another agent: they become a group, or join its group. Dropped on the grass: it leaves its own. */
+  drop() {
+    const d = this.drag, at = this.target(), to = agents().find((a) => a.address === at); this.drag = null; if (!d?.on) return; if (to?.address === d.a.address) return;
+    if (!to) return void (crewOf(d.a.address) && join(d.a.address, ""));
+    const name = crewOf(to.address) ?? newName(d.a, to, agents().map((a) => crewOf(a.address))); if (!crewOf(to.address)) join(to.address, name); join(d.a.address, name);
+  }
+
+  hill(cx) {
+    const list = agents(), name = names(list), order = lineUp(list), d = this.drag, zoom = settings().zoom || 1; setAgentOrder(order.flatMap((x) => (x.a ? [x.a.address] : x.members.map((a) => a.address)))); this.pet.notice(cx, list, name);
+    return h_flex().id("grass").relative().size_full().pl(18).pr(12).pb(6).gap(6).items_end()
+      .on_window_mouse_move((e, cx) => { const g = this.drag; if (!g) return; g.at = e.position; if (e.pressed_button !== "left") { this.drag = null; return cx.notify(); } if (!g.on && Math.hypot(e.position.x - g.from.x, e.position.y - g.from.y) > 8) { g.on = true; this.moved = true; } if (g.on) { g.x = e.local_position.x / zoom; g.y = e.local_position.y / zoom; cx.notify(); } })
+      .on_window_mouse_up("left", (_e, cx) => { this.drop(); cx.timer.after(50, () => { this.moved = false; }); cx.notify(); })
+      .child(h_flex().id("hill").flex_1().min_w(0).h_full().gap(6).items_end().overflow_x_scroll()
+        .children(order.map((x) => (x.a ? this.figure(x.a, name) : this.crew(x, name))))
+        .when(!list.length, (el) => el.child(div().pb(34).child(pill("first", "Start an agent", newAgent, GEL.leaf, 150, 34)))))
+      .child(this.pet.draw((a) => (a.status === "blocked" ? openAgent(a) : run("agent.focus", { terminal: a.address }))))
+      .when(!!d?.on && d.x != null, (el) => el.child(art(`fig-${colorOf(d.a.address)}`).absolute().left(d.x - 23).top(d.y - 30).w(46).h(66)));
+  }
+
+  render(cx) {
+    const p = props() ?? {};
+    switch (p.role) { case "tabs": return this.tabs(); case "spaces": return this.spaces(); case "pane": return this.pane(p.pane); case "hill": return this.hill(cx); case "together": return togetherBar(p); case "tag": return tag(p); case "toy": case "agent": case "crew": return this.part.draw(cx); default: return this.toast(); }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "id": "aero", "type": "column", "title": "Aero", "titlebar": "none", "traffic_lights": [20, 19],
+  "theme": "aero", "ui_font": "Lucida Grande", "font_size": 13.5, "terminal_padding": [10, 12],
+  "background": { "image": "mods/aero/sky.jpg", "fit": "cover" }, "preview": "mods/aero/thumb.jpg", "toast": "aero", "resizable": false,
+  "children": [
+    { "id": "aero-tabs", "type": "block", "size": { "px": 54 }, "window_drag": true, "content": { "mod": "aero", "props": { "role": "tabs" } } },
+    { "id": "aero-middle", "type": "row", "resizable": false, "children": [
+      { "id": "aero-spaces", "type": "block", "size": { "px": 218 }, "padding": [0, 0], "content": { "mod": "aero", "props": { "role": "spaces" } } },
+      { "id": "aero-main", "type": "block", "padding": [0, 14],
+        "content": { "tab": "active", "pane": { "gap": 12, "radius": 10, "lone": true, "shadow": "lg", "background": "#052338",
+          "border": { "width": 2, "color": "#ffffffa6" }, "focus": { "width": 2, "color": "#d8f8ff" },
+          "header": { "content": { "mod": "aero", "props": { "role": "pane" } }, "height": 32, "position": "top", "reveal": "always" } } } }
+    ] },
+    { "id": "aero-hill", "type": "block", "size": { "px": 136 }, "content": { "mod": "aero", "props": { "role": "hill" } } }
+  ]
+}
